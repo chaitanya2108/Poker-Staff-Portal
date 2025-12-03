@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
+import { useAuth } from "@/contexts/AuthContext"
 import { 
   BarChart3, 
   Users, 
@@ -22,6 +23,7 @@ import {
   Receipt,
   Wallet,
   Package,
+  Trophy,
 } from "lucide-react"
 
 const sidebarMenus = {
@@ -32,6 +34,7 @@ const sidebarMenus = {
     { path: '/super-admin/registered-players', icon: Crown, label: 'Registered Players' },
     { path: '/super-admin/tables', icon: Table, label: 'Tables Management' },
     { path: '/super-admin/dealers', icon: Users, label: 'Dealers' },
+    { path: '/super-admin/tournaments', icon: Trophy, label: 'Tournaments' },
     { path: '/super-admin/kyc', icon: FileText, label: 'KYC Review' },
     { path: '/super-admin/credit', icon: DollarSign, label: 'Credit' },
     { path: '/super-admin/chat', icon: MessageCircle, label: 'Real-Time Chat' },
@@ -46,6 +49,7 @@ const sidebarMenus = {
     { path: '/admin/registered-players', icon: Crown, label: 'Registered Players' },
     { path: '/admin/tables', icon: Table, label: 'Tables Management' },
     { path: '/admin/dealers', icon: Users, label: 'Dealers' },
+    { path: '/admin/tournaments', icon: Trophy, label: 'Tournaments' },
     { path: '/admin/kyc', icon: FileText, label: 'KYC Review', badgeCount: true },
     { path: '/admin/chat', icon: MessageCircle, label: 'Real-Time Chat' },
     { path: '/admin/push-notifications', icon: Bell, label: 'Push Notifications' },
@@ -103,6 +107,7 @@ const sidebarMenus = {
 
 export default function Sidebar() {
   const pathname = usePathname()
+  const { user, logout } = useAuth()
   const [isMobileOpen, setIsMobileOpen] = useState(false)
   const [kycCount, setKycCount] = useState(0)
 
@@ -110,6 +115,11 @@ export default function Sidebar() {
   useEffect(() => {
     setKycCount(5) // Mock data
   }, [])
+
+  const handleLogout = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    await logout()
+  }
 
   // Determine role from pathname
   const isSuperAdmin = pathname.startsWith('/super-admin')
@@ -128,7 +138,10 @@ export default function Sidebar() {
       <div className="lg:hidden fixed top-4 left-4 z-50">
         <button
           onClick={() => setIsMobileOpen(!isMobileOpen)}
-          className="p-2 bg-gray-800 text-white rounded-lg shadow-lg"
+          className="p-2 shadow-lg transition-all duration-300 hover:scale-110"
+          style={{ backgroundColor: '#13161B', borderColor: '#2A2A2A', borderWidth: '1px', color: '#F8FAFC' }}
+          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#2A2A2A'; e.currentTarget.style.borderColor = '#D4AA5A'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#13161B'; e.currentTarget.style.borderColor = '#2A2A2A'; }}
         >
           {isMobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
@@ -137,46 +150,48 @@ export default function Sidebar() {
       {/* Mobile overlay */}
       {isMobileOpen && (
         <div 
-          className="lg:hidden fixed inset-0 bg-black bg-opacity-50 z-40"
+          className="lg:hidden fixed inset-0 z-40"
+          style={{ backgroundColor: 'rgba(11, 15, 18, 0.8)' }}
           onClick={() => setIsMobileOpen(false)}
         />
       )}
 
       {/* Sidebar */}
       <div className={cn(
-        "bg-gray-800 border-r border-gray-700 h-screen overflow-y-auto transition-transform duration-300 ease-in-out z-50",
+        "h-screen overflow-y-auto transition-transform duration-300 ease-in-out z-50 shadow-2xl",
         "fixed lg:relative lg:translate-x-0",
         isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
         "w-80 lg:w-64"
-      )}>
+      )}
+      style={{ backgroundColor: '#13161B', borderRightColor: '#2A2A2A', borderRightWidth: '2px' }}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-gray-700">
-          <h1 className={`text-xl font-bold ${isSuperAdmin ? 'text-yellow-400' : isAdmin ? 'text-blue-400' : isManager ? 'text-green-400' : isCashier ? 'text-purple-400' : isGRE ? 'text-indigo-400' : isHR ? 'text-yellow-400' : isFnb ? 'text-orange-400' : 'text-yellow-400'}`}>
+        <div className="flex items-center justify-between p-4" style={{ borderBottomColor: '#2A2A2A', borderBottomWidth: '2px' }}>
+          <h1 className="text-xl font-bold" style={{ color: '#D4AA5A' }}>
             Poker Staff
           </h1>
           <button
             onClick={() => setIsMobileOpen(false)}
-            className="lg:hidden p-2 rounded-lg hover:bg-gray-700 transition-colors"
+            className="lg:hidden p-2 transition-all duration-200 rounded-lg"
+            style={{ color: '#94A3B8' }}
+            onMouseEnter={(e) => e.currentTarget.style.color = '#D4AA5A'}
+            onMouseLeave={(e) => e.currentTarget.style.color = '#94A3B8'}
           >
-            <X className="w-5 h-5 text-gray-400" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* User Info */}
-        <div className="p-4 border-b border-gray-700">
+        <div className="p-4" style={{ borderBottomColor: '#2A2A2A', borderBottomWidth: '1px' }}>
           <div className="flex items-center space-x-3">
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-              isSuperAdmin ? 'bg-yellow-600' : isAdmin ? 'bg-blue-600' : isManager ? 'bg-green-600' : isCashier ? 'bg-purple-600' : isGRE ? 'bg-indigo-600' : isHR ? 'bg-yellow-600' : isFnb ? 'bg-orange-600' : 'bg-gray-600'
-            }`}>
-              <Users className="w-5 h-5 text-gray-900" />
+            <div className="w-10 h-10 flex items-center justify-center shadow-md rounded-full transition-transform duration-300 hover:scale-110" style={{ background: 'linear-gradient(135deg, #0F4D35 0%, #136E4B 100%)' }}>
+              <Users className="w-5 h-5" style={{ color: '#D4AA5A' }} />
             </div>
             <div>
-              <p className="text-sm font-medium text-white">{isSuperAdmin ? 'Super Admin' : isAdmin ? 'Admin' : isManager ? 'Manager' : isCashier ? 'Cashier' : isGRE ? 'GRE' : isHR ? 'HR' : isFnb ? 'F&B Manager' : 'User'}</p>
-              <p className="text-xs text-gray-400">{isSuperAdmin ? 'super@pokerroom.com' : isAdmin ? 'admin@pokerroom.com' : isManager ? 'manager@pokerroom.com' : isCashier ? 'cashier@pokerroom.com' : isGRE ? 'gre@pokerroom.com' : isHR ? 'hr@pokerroom.com' : isFnb ? 'fnb@pokerroom.com' : 'user@pokerroom.com'}</p>
-              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium mt-1 ${
-                isSuperAdmin ? 'bg-yellow-100 text-yellow-800' : isAdmin ? 'bg-blue-100 text-blue-800' : isManager ? 'bg-green-100 text-green-800' : isCashier ? 'bg-purple-100 text-purple-800' : isGRE ? 'bg-indigo-100 text-indigo-800' : isHR ? 'bg-yellow-100 text-yellow-800' : isFnb ? 'bg-orange-100 text-orange-800' : 'bg-gray-100 text-gray-800'
-              }`}>
-                {isSuperAdmin ? 'Super Admin' : isAdmin ? 'Admin' : isManager ? 'Manager' : isCashier ? 'Cashier' : isGRE ? 'GRE' : isHR ? 'HR' : isFnb ? 'F&B Manager' : 'User'}
+              <p className="text-sm font-medium" style={{ color: '#F8FAFC' }}>{user?.fullName || (isSuperAdmin ? 'Super Admin' : isAdmin ? 'Admin' : isManager ? 'Manager' : isCashier ? 'Cashier' : isGRE ? 'GRE' : isHR ? 'HR' : isFnb ? 'F&B Manager' : 'User')}</p>
+              <p className="text-xs" style={{ color: '#94A3B8' }}>{user?.email || (isSuperAdmin ? 'super@pokerroom.com' : isAdmin ? 'admin@pokerroom.com' : isManager ? 'manager@pokerroom.com' : isCashier ? 'cashier@pokerroom.com' : isGRE ? 'gre@pokerroom.com' : isHR ? 'hr@pokerroom.com' : isFnb ? 'fnb@pokerroom.com' : 'user@pokerroom.com')}</p>
+              <span className="inline-flex items-center px-2 py-1 text-xs font-medium mt-1 rounded-full transition-all duration-200 hover:scale-105" style={{ backgroundColor: '#0F4D35', color: '#D4AA5A' }}>
+                {user?.role ? user.role.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ') : (isSuperAdmin ? 'Super Admin' : isAdmin ? 'Admin' : isManager ? 'Manager' : isCashier ? 'Cashier' : isGRE ? 'GRE' : isHR ? 'HR' : isFnb ? 'F&B Manager' : 'User')}
               </span>
             </div>
           </div>
@@ -184,7 +199,7 @@ export default function Sidebar() {
 
         {/* Navigation */}
         <nav className="flex-1 px-2 py-4 space-y-1">
-          {menuItems.map((item) => {
+          {menuItems.map((item, index) => {
             const Icon = item.icon
             const isActive = pathname === item.path
             
@@ -193,28 +208,34 @@ export default function Sidebar() {
                 key={item.path}
                 href={item.path}
                 className={cn(
-                  "flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors duration-200",
-                  isActive 
-                    ? (isSuperAdmin 
-                      ? "bg-yellow-400 text-black" 
-                      : isAdmin
-                      ? "bg-blue-400 text-white"
-                      : isManager
-                      ? "bg-green-400 text-white"
-                      : isCashier
-                      ? "bg-purple-400 text-white"
-                      : "bg-yellow-400 text-black")
-                    : "text-gray-300 hover:bg-gray-700 hover:text-white"
+                  "flex items-center px-3 py-2 text-sm font-medium transition-all duration-300 rounded-lg",
+                  isActive ? "shadow-md" : ""
                 )}
+                style={{
+                  ...(isActive 
+                    ? { background: 'linear-gradient(135deg, #0F4D35 0%, #136E4B 100%)', color: '#D4AA5A' }
+                    : { color: '#94A3B8' })
+                }}
+                onMouseEnter={(e) => {
+                  if (!isActive) {
+                    e.currentTarget.style.backgroundColor = '#0B0F12'
+                    e.currentTarget.style.color = '#D4AA5A'
+                    e.currentTarget.style.transform = 'translateX(4px)'
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!isActive) {
+                    e.currentTarget.style.backgroundColor = 'transparent'
+                    e.currentTarget.style.color = '#94A3B8'
+                    e.currentTarget.style.transform = 'translateX(0)'
+                  }
+                }}
                 onClick={() => setIsMobileOpen(false)}
               >
-                <Icon className={cn(
-                  "flex-shrink-0 w-5 h-5 mr-3",
-                  isActive && (isSuperAdmin ? "text-black" : isAdmin ? "text-white" : isManager ? "text-white" : isCashier ? "text-white" : isGRE ? "text-white" : isHR ? "text-black" : "text-black")
-                )} />
+                <Icon className="flex-shrink-0 w-5 h-5 mr-3" />
                 <span className="flex-1">{item.label}</span>
                 {item.label === 'KYC Review' && kycCount > 0 && (
-                  <span className="ml-auto bg-red-600 text-white text-xs px-2 py-1 rounded-full">
+                  <span className="ml-auto text-xs px-2 py-1 rounded-full" style={{ backgroundColor: '#8A1A1A', color: '#F8FAFC' }}>
                     {kycCount}
                   </span>
                 )}
@@ -224,14 +245,23 @@ export default function Sidebar() {
         </nav>
 
         {/* Sign Out */}
-        <div className="p-4 border-t border-gray-700">
-          <Link
-            href="/"
-            className="w-full flex items-center px-3 py-2 text-sm font-medium text-gray-300 hover:bg-gray-700 hover:text-white rounded-lg transition-colors duration-200"
+        <div className="p-4" style={{ borderTopColor: '#2A2A2A', borderTopWidth: '1px' }}>
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center px-3 py-2 text-sm font-medium transition-all duration-300 rounded-lg"
+            style={{ color: '#94A3B8' }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = '#0B0F12'
+              e.currentTarget.style.color = '#D4AA5A'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = 'transparent'
+              e.currentTarget.style.color = '#94A3B8'
+            }}
           >
             <LogOut className="w-5 h-5 mr-3" />
             Sign Out
-          </Link>
+          </button>
         </div>
       </div>
     </div>

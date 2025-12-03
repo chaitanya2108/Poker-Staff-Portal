@@ -1,9 +1,7 @@
 "use client"
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { UtensilsCrossed, MessageCircle, Package, Receipt, BarChart3, TrendingUp, Clock, CheckCircle, AlertTriangle } from "lucide-react"
+import { UtensilsCrossed, MessageCircle, Package, Receipt, BarChart3, TrendingUp, Clock, AlertTriangle } from "lucide-react"
+import { DashboardHeader, StatCard, RequestCard } from "@/components/dashboard"
 
 export default function FnBDashboardPage() {
   const fnbOverview = {
@@ -29,121 +27,112 @@ export default function FnBDashboardPage() {
     { item: 'Chicken Breast', currentStock: 12, minStock: 10, status: 'warning' }
   ]
 
-  const getOrderStatusColor = (status: string) => {
+  const getOrderStatusColor = (status: string): "green" | "gold" | "red" => {
     switch (status) {
-      case 'pending': return 'bg-yellow-100 text-yellow-800 border-yellow-200'
-      case 'preparing': return 'bg-blue-100 text-blue-800 border-blue-200'
-      case 'ready': return 'bg-green-100 text-green-800 border-green-200'
-      case 'completed': return 'bg-gray-100 text-gray-800 border-gray-200'
-      default: return 'bg-gray-100 text-gray-800 border-gray-200'
+      case 'ready':
+      case 'completed':
+        return 'green'
+      case 'preparing':
+        return 'green'
+      case 'pending':
+        return 'gold'
+      default:
+        return 'gold'
     }
   }
 
-  const getStockStatusColor = (status: string) => {
+  const getStockStatusColor = (status: string): "green" | "gold" | "red" => {
     switch (status) {
-      case 'critical': return 'bg-red-100 text-red-800 border-red-200'
-      case 'low': return 'bg-yellow-100 text-yellow-800 border-yellow-200'
-      case 'warning': return 'bg-orange-100 text-orange-800 border-orange-200'
-      default: return 'bg-gray-100 text-gray-800 border-gray-200'
+      case 'critical':
+      case 'warning':
+        return 'red'
+      case 'low':
+        return 'gold'
+      default:
+        return 'gold'
     }
   }
+
+  const orderItems = recentOrders.map(order => ({
+    id: order.id,
+    title: `${order.id} - ${order.player}`,
+    subtitle: order.items,
+    metadata: `₹${order.total}`,
+    status: order.status,
+    statusColor: getOrderStatusColor(order.status),
+    customContent: (
+      <div className="mt-2">
+        <span className="font-bold" style={{ color: '#F8FAFC' }}>₹{order.total}</span>
+      </div>
+    )
+  }))
+
+  const stockItems = lowStockAlerts.map((item, index) => ({
+    id: index,
+    title: item.item,
+    subtitle: `Current: ${item.currentStock} | Min: ${item.minStock}`,
+    status: item.status,
+    statusColor: getStockStatusColor(item.status)
+  }))
 
   return (
-    <div className="p-6 min-h-screen">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-yellow-400 mb-1">F&B Manager Dashboard</h1>
-        <p className="text-gray-400">Food & Beverage Operations Overview</p>
-      </div>
+    <div className="w-full max-w-none overflow-x-hidden min-h-screen">
+      <DashboardHeader
+        title="F&B Manager Dashboard"
+        description="Food & Beverage Operations Overview"
+        notificationCount={fnbOverview.pendingOrders}
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <Card className="bg-gray-800 border-gray-700">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-200">Today's Orders</CardTitle>
-            <UtensilsCrossed className="h-4 w-4 text-gray-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">{fnbOverview.todaysOrders}</div>
-            <p className="text-xs text-gray-400"><TrendingUp className="w-3 h-3 inline mr-1" /> +15% from yesterday</p>
-          </CardContent>
-        </Card>
-        <Card className="bg-gray-800 border-gray-700">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-200">Today's Revenue</CardTitle>
-            <BarChart3 className="h-4 w-4 text-gray-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">₹{fnbOverview.todaysRevenue.toLocaleString()}</div>
-            <p className="text-xs text-gray-400"><TrendingUp className="w-3 h-3 inline mr-1" /> +8% from yesterday</p>
-          </CardContent>
-        </Card>
-        <Card className="bg-gray-800 border-gray-700">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-200">Active Chats</CardTitle>
-            <MessageCircle className="h-4 w-4 text-gray-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">{fnbOverview.activeChats}</div>
-            <p className="text-xs text-gray-400">Players need assistance</p>
-          </CardContent>
-        </Card>
-        <Card className="bg-gray-800 border-gray-700">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-200">Low Stock Alerts</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-red-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-400">{fnbOverview.lowStockItems}</div>
-            <p className="text-xs text-gray-400">Items need restocking</p>
-          </CardContent>
-        </Card>
-      </div>
+      <main className="p-6 space-y-6">
+        {/* Statistics Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <StatCard
+            title="Today's Orders"
+            value={fnbOverview.todaysOrders}
+            description="+15% from yesterday"
+            icon={UtensilsCrossed}
+            variant="gold"
+          />
+          <StatCard
+            title="Today's Revenue"
+            value={`₹${fnbOverview.todaysRevenue.toLocaleString()}`}
+            description="+8% from yesterday"
+            icon={BarChart3}
+            variant="green"
+          />
+          <StatCard
+            title="Active Chats"
+            value={fnbOverview.activeChats}
+            description="Players need assistance"
+            icon={MessageCircle}
+            variant="green-bright"
+          />
+          <StatCard
+            title="Low Stock Alerts"
+            value={fnbOverview.lowStockItems}
+            description="Items need restocking"
+            icon={AlertTriangle}
+            variant="red"
+          />
+        </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <Card className="bg-gray-800 border-gray-700">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-white"><Clock className="w-5 h-5" /> Recent Orders</CardTitle>
-            <CardDescription className="text-gray-400">Latest food orders from players</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {recentOrders.map((order) => (
-                <div key={order.id} className="flex items-center justify-between p-3 rounded-lg border border-gray-700">
-                  <div>
-                    <p className="font-medium text-white">{order.id} - {order.player}</p>
-                    <p className="text-sm text-gray-400">{order.items}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-white">₹{order.total}</p>
-                    <Badge className={getOrderStatusColor(order.status)}>{order.status}</Badge>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gray-800 border-gray-700">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-white"><Package className="w-5 h-5" /> Inventory Alerts</CardTitle>
-            <CardDescription className="text-gray-400">Items that need attention</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {lowStockAlerts.map((item, index) => (
-                <div key={index} className="flex items-center justify-between p-3 rounded-lg border border-gray-700">
-                  <div>
-                    <p className="font-medium text-white">{item.item}</p>
-                    <p className="text-sm text-gray-400">Current: {item.currentStock} | Min: {item.minStock}</p>
-                  </div>
-                  <Badge className={getStockStatusColor(item.status)}>{item.status}</Badge>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+        {/* Recent Orders and Inventory Alerts */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <RequestCard
+            title="Recent Orders"
+            icon={Clock}
+            items={orderItems}
+            emptyMessage="No recent orders"
+          />
+          <RequestCard
+            title="Inventory Alerts"
+            icon={Package}
+            items={stockItems}
+            badgeCount={lowStockAlerts.length}
+            emptyMessage="No stock alerts"
+          />
+        </div>
+      </main>
     </div>
   )
 }
-
-

@@ -1,68 +1,415 @@
 "use client"
 
+import { useState, useEffect } from "react"
+import { FileCheck, CheckCircle, XCircle, Eye, Clock } from "lucide-react"
+import { StaffManagementHeader } from "@/components/staff"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { FileCheck, CheckCircle, XCircle } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { dashboardApi } from "@/lib/api"
+import { ToastProvider, useToast } from "@/components/ui/toast"
+import { 
+  StatusBadge, 
+  FormDialog, 
+  ViewDialog, 
+  FilterDropdown, 
+  LoadingSpinner, 
+  EmptyState,
+  FormField
+} from "@/components/common"
 
+// Mock data for KYC requests - matching the image
 const mockKycRequests = [
-  { id: '1', full_name: 'John Player', email: 'john@example.com', created_at: new Date().toISOString() },
-  { id: '2', full_name: 'Jane Player', email: 'jane@example.com', created_at: new Date(Date.now() - 3600000).toISOString() },
-  { id: '3', full_name: 'Bob Player', email: 'bob@example.com', created_at: new Date(Date.now() - 7200000).toISOString() },
+  { 
+    id: '1', 
+    playerName: 'X Y', 
+    email: 'admin@staibltech.com', 
+    submittedAt: '2024-10-24',
+    status: 'PENDING',
+    documents: {
+      front: 'https://via.placeholder.com/400x300?text=Front+Document',
+      back: 'https://via.placeholder.com/400x300?text=Back+Document',
+      selfie: 'https://via.placeholder.com/400x300?text=Selfie'
+    }
+  },
+  { 
+    id: '2', 
+    playerName: 'Test Player', 
+    email: 'test@supabase.com', 
+    submittedAt: '2024-07-15',
+    status: 'PENDING',
+    documents: {
+      front: 'https://via.placeholder.com/400x300?text=Front+Document',
+      back: 'https://via.placeholder.com/400x300?text=Back+Document',
+      selfie: 'https://via.placeholder.com/400x300?text=Selfie'
+    }
+  },
 ]
 
-export default function KYCPage() {
+interface KycRequest {
+  id: string
+  playerName: string
+  email: string
+  submittedAt: string
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  documents?: {
+    front?: string
+    back?: string
+    selfie?: string
+  }
+}
+
+function KYCPageContent() {
+  const { showToast } = useToast()
+  const [kycRequests, setKycRequests] = useState<KycRequest[]>([])
+  const [allKycRequests, setAllKycRequests] = useState<KycRequest[]>([])
+  const [loading, setLoading] = useState(true)
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL')
+  const [showViewDialog, setShowViewDialog] = useState(false)
+  const [showApproveDialog, setShowApproveDialog] = useState(false)
+  const [showRejectDialog, setShowRejectDialog] = useState(false)
+  const [selectedRequest, setSelectedRequest] = useState<KycRequest | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [approvalNotes, setApprovalNotes] = useState('')
+  const [rejectionReason, setRejectionReason] = useState('')
+
+  useEffect(() => {
+    fetchKycRequests()
+  }, [])
+
+  useEffect(() => {
+    // Filter requests based on status
+    if (statusFilter === 'ALL') {
+      setKycRequests(allKycRequests)
+    } else {
+      setKycRequests(allKycRequests.filter(r => r.status === statusFilter))
+    }
+  }, [statusFilter, allKycRequests])
+
+  const fetchKycRequests = async () => {
+    setLoading(true)
+    try {
+      // Fetch all requests without status filter
+      const requests = await dashboardApi.listKycRequests({ limit: 100 })
+      
+      // Transform API response to match KycRequest interface
+      const transformedRequests: KycRequest[] = (Array.isArray(requests) ? requests : mockKycRequests).map((req: any) => ({
+        id: req.id,
+        playerName: req.playerName || req.player_name || 'Unknown Player',
+        email: req.email || '',
+        submittedAt: req.submittedAt || req.submitted_at || new Date().toISOString().split('T')[0],
+        status: req.status || 'PENDING',
+        documents: {
+          front: req.documentFrontUrl || req.document_front_url,
+          back: req.documentBackUrl || req.document_back_url,
+          selfie: req.selfieUrl || req.selfie_url
+        }
+      }))
+      
+      setAllKycRequests(transformedRequests)
+      setKycRequests(transformedRequests)
+    } catch (error: any) {
+      console.error('Failed to fetch KYC requests:', error)
+      setAllKycRequests(mockKycRequests)
+      setKycRequests(mockKycRequests)
+      showToast('error', 'Using mock data - API unavailable')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleViewDocuments = async (request: KycRequest) => {
+    setSelectedRequest(request)
+    try {
+      const kycDetails = await dashboardApi.getKycRequest(request.id)
+      setSelectedRequest({ ...request, ...kycDetails })
+    } catch (error: any) {
+      console.error('Failed to fetch KYC details:', error)
+    }
+    setShowViewDialog(true)
+  }
+
+  const handleApprove = (request: KycRequest) => {
+    setSelectedRequest(request)
+    setApprovalNotes('')
+    setShowApproveDialog(true)
+  }
+
+  const handleReject = (request: KycRequest) => {
+    setSelectedRequest(request)
+    setRejectionReason('')
+    setShowRejectDialog(true)
+  }
+
+  const handleApproveConfirm = async () => {
+    if (!selectedRequest) return
+
+    setSubmitting(true)
+    try {
+      await dashboardApi.approveKycRequest(selectedRequest.id, approvalNotes)
+      // Refresh all requests
+      await fetchKycRequests()
+      showToast('success', 'KYC request approved successfully')
+      setShowApproveDialog(false)
+    } catch (error: any) {
+      console.error('Failed to approve KYC:', error)
+      showToast('error', error.message || 'Failed to approve KYC request')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleRejectConfirm = async () => {
+    if (!selectedRequest || !rejectionReason) {
+      showToast('error', 'Please provide a rejection reason')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      await dashboardApi.rejectKycRequest(selectedRequest.id, rejectionReason)
+      // Refresh all requests
+      await fetchKycRequests()
+      showToast('success', 'KYC request rejected')
+      setShowRejectDialog(false)
+    } catch (error: any) {
+      console.error('Failed to reject KYC:', error)
+      showToast('error', error.message || 'Failed to reject KYC request')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+
   return (
-    <div className="w-full max-w-none overflow-x-hidden min-h-screen">
-      <header className="bg-gray-800 border-b border-gray-700 px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-yellow-400">KYC Review</h1>
-            <p className="text-gray-400 text-sm mt-1">Review and approve KYC documents</p>
-          </div>
-        </div>
-      </header>
+    <div className="w-full max-w-none overflow-x-hidden min-h-screen bg-gray-900">
+      <StaffManagementHeader
+        title="KYC Review"
+        description="Review and approve KYC documents"
+      />
 
       <main className="p-6">
-        <Card className="bg-gray-800 border-gray-700">
-          <div className="p-6">
-            <h3 className="text-lg font-semibold mb-4 flex items-center text-white">
-              <FileCheck className="w-5 h-5 mr-2" />
-              Pending KYC Requests
-              <span className="ml-auto bg-red-600 text-white text-xs px-2 py-1 rounded-full">
-                {mockKycRequests.length}
-              </span>
-            </h3>
-            <div className="space-y-3">
-              {mockKycRequests.map((request) => (
-                <div key={request.id} className="bg-gray-700 p-4 rounded-lg">
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="font-medium">{request.full_name}</h4>
-                    <span className="text-red-400 text-sm">Pending</span>
-                  </div>
-                  <div className="text-sm text-gray-400 mb-3">
-                    <p>{request.email}</p>
-                    <p>Created • {new Date(request.created_at).toLocaleString()}</p>
-                  </div>
-                  <div className="flex space-x-2">
-                    <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white">
-                      View Documents
-                    </Button>
-                    <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white">
-                      <CheckCircle className="w-3 h-3 mr-1" />
-                      Approve
-                    </Button>
-                    <Button size="sm" variant="destructive">
-                      <XCircle className="w-3 h-3 mr-1" />
-                      Reject
-                    </Button>
-                  </div>
-                </div>
-              ))}
+        {/* Filter Section */}
+        <Card style={{ backgroundColor: '#13161B', borderColor: '#2A2A2A', borderWidth: '2px', marginBottom: '24px' }}>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <FilterDropdown
+                label="Filter by Status"
+                value={statusFilter}
+                onChange={(value: any) => setStatusFilter(value)}
+                options={[
+                  { value: 'ALL', label: 'All Statuses' },
+                  { value: 'PENDING', label: 'Pending' },
+                  { value: 'APPROVED', label: 'Approved' },
+                  { value: 'REJECTED', label: 'Rejected' }
+                ]}
+                placeholder="All Statuses"
+              />
+              <Badge className="bg-gray-700 text-white px-3 py-1">
+                {kycRequests.length} {statusFilter === 'ALL' ? 'Total' : statusFilter}
+              </Badge>
             </div>
-          </div>
+          </CardContent>
         </Card>
+
+        {/* KYC Requests List - Card Layout */}
+        <div className="space-y-4">
+          {loading ? (
+            <LoadingSpinner size="md" className="py-12" />
+          ) : kycRequests.length === 0 ? (
+            <EmptyState
+              icon={FileCheck}
+              title="No KYC requests found"
+            />
+          ) : (
+            kycRequests.map((request) => (
+              <Card 
+                key={request.id} 
+                style={{ 
+                  backgroundColor: '#13161B', 
+                  borderColor: '#2A2A2A', 
+                  borderWidth: '2px',
+                  borderRadius: '8px'
+                }}
+              >
+                <CardContent className="p-6">
+                  <div className="flex items-center justify-between">
+                    {/* Left: Icon and Info */}
+                    <div className="flex items-center space-x-4 flex-1">
+                      <div 
+                        className="w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0"
+                        style={{ backgroundColor: '#3B82F6' }}
+                      >
+                        <FileCheck className="w-6 h-6 text-white" />
+                      </div>
+                      <div>
+                        <h3 className="font-semibold text-lg mb-1" style={{ color: '#F8FAFC' }}>
+                          {request.playerName}
+                        </h3>
+                        <p className="text-sm mb-1" style={{ color: '#94A3B8' }}>
+                          {request.email}
+                        </p>
+                        <p className="text-sm" style={{ color: '#94A3B8' }}>
+                          Submitted: {request.submittedAt}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Right: Status and Actions */}
+                    <div className="flex items-center space-x-3">
+                      <StatusBadge 
+                        status={request.status} 
+                        icon={request.status === 'PENDING' ? Clock : request.status === 'APPROVED' ? CheckCircle : XCircle}
+                        className="px-3 py-1 rounded-full flex items-center space-x-1"
+                      />
+                      <Button
+                        variant="outline"
+                        style={{ backgroundColor: '#13161B', borderColor: '#2A2A2A', color: '#F8FAFC' }}
+                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#0B0F12'}
+                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#13161B'}
+                        onClick={() => handleViewDocuments(request)}
+                      >
+                        <Eye className="w-4 h-4 mr-2" />
+                        View Documents
+                      </Button>
+                      {request.status === 'PENDING' && (
+                        <>
+                          <Button
+                            className="bg-green-600 hover:bg-green-700 text-white"
+                            onClick={() => handleApprove(request)}
+                          >
+                            <CheckCircle className="w-4 h-4 mr-2" />
+                            Approve
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            className="bg-red-600 hover:bg-red-700 text-white"
+                            onClick={() => handleReject(request)}
+                          >
+                            <XCircle className="w-4 h-4 mr-2" />
+                            Reject
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
+        </div>
       </main>
+
+      {/* View Documents Dialog */}
+      <ViewDialog
+        open={showViewDialog}
+        onOpenChange={setShowViewDialog}
+        title={`KYC Documents - ${selectedRequest?.playerName || ''}`}
+        description={`Review KYC verification documents for ${selectedRequest?.email || ''}`}
+      >
+        {selectedRequest && (
+            <div className="space-y-6 py-4">
+              <div>
+                <p className="text-sm mb-4" style={{ color: '#94A3B8' }}>
+                  Submitted: {selectedRequest.submittedAt}
+                </p>
+              </div>
+              {selectedRequest.documents && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {selectedRequest.documents.front && (
+                    <div>
+                      <Label style={{ color: '#F8FAFC', marginBottom: '8px', display: 'block' }}>Front Document</Label>
+                      <img 
+                        src={selectedRequest.documents.front} 
+                        alt="Front" 
+                        className="w-full rounded-lg border-2"
+                        style={{ borderColor: '#2A2A2A' }}
+                      />
+                    </div>
+                  )}
+                  {selectedRequest.documents.back && (
+                    <div>
+                      <Label style={{ color: '#F8FAFC', marginBottom: '8px', display: 'block' }}>Back Document</Label>
+                      <img 
+                        src={selectedRequest.documents.back} 
+                        alt="Back" 
+                        className="w-full rounded-lg border-2"
+                        style={{ borderColor: '#2A2A2A' }}
+                      />
+                    </div>
+                  )}
+                  {selectedRequest.documents.selfie && (
+                    <div>
+                      <Label style={{ color: '#F8FAFC', marginBottom: '8px', display: 'block' }}>Selfie</Label>
+                      <img 
+                        src={selectedRequest.documents.selfie} 
+                        alt="Selfie" 
+                        className="w-full rounded-lg border-2"
+                        style={{ borderColor: '#2A2A2A' }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+      </ViewDialog>
+
+      {/* Approve Dialog */}
+      <FormDialog
+        open={showApproveDialog}
+        onOpenChange={setShowApproveDialog}
+        title="Approve KYC Request"
+        description={`Approve KYC verification for ${selectedRequest?.playerName || ''}`}
+        onSubmit={handleApproveConfirm}
+        submitLabel="Approve"
+        submitVariant="green"
+        isLoading={submitting}
+      >
+        <FormField label="Notes (Optional)">
+          <Textarea
+            value={approvalNotes}
+            onChange={(e) => setApprovalNotes(e.target.value)}
+            className="bg-gray-700 border-gray-600 text-white"
+            placeholder="Add any notes about this approval..."
+            rows={4}
+          />
+        </FormField>
+      </FormDialog>
+
+      {/* Reject Dialog */}
+      <FormDialog
+        open={showRejectDialog}
+        onOpenChange={setShowRejectDialog}
+        title="Reject KYC Request"
+        description={`Reject KYC verification for ${selectedRequest?.playerName || ''}`}
+        onSubmit={handleRejectConfirm}
+        submitLabel="Reject"
+        submitVariant="red"
+        isLoading={submitting}
+        disabled={!rejectionReason}
+      >
+        <FormField label="Rejection Reason" required>
+          <Textarea
+            value={rejectionReason}
+            onChange={(e) => setRejectionReason(e.target.value)}
+            className="bg-gray-700 border-gray-600 text-white"
+            placeholder="Please provide a reason for rejection..."
+            rows={4}
+            required
+          />
+        </FormField>
+      </FormDialog>
     </div>
   )
 }
 
+export default function KYCPage() {
+  return (
+    <ToastProvider>
+      <KYCPageContent />
+    </ToastProvider>
+  )
+}

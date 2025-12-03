@@ -1,169 +1,363 @@
 "use client"
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useState, useEffect } from "react"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Table as TableComponent, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Badge } from "@/components/ui/badge"
-import { Users, Search, Eye, FileCheck, Shield, Download, Filter } from "lucide-react"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Users, Search, Eye, Download, Mail, Calendar, TrendingUp, Wallet, Shield, BarChart3 } from "lucide-react"
+import { dashboardApi } from "@/lib/api"
+import { ToastProvider, useToast } from "@/components/ui/toast"
 
-const mockPlayers = [
-  { id: 1, full_name: 'John Player', email: 'john@example.com', phone: '+1234567890', kyc_status: 'verified', is_active: true, balance: 50000, created_at: '2024-01-15' },
-  { id: 2, full_name: 'Jane Player', email: 'jane@example.com', phone: '+1234567891', kyc_status: 'pending', is_active: true, balance: 30000, created_at: '2024-01-20' },
-  { id: 3, full_name: 'Bob Player', email: 'bob@example.com', phone: '+1234567892', kyc_status: 'verified', is_active: false, balance: 0, created_at: '2024-02-01' },
-]
+interface Player {
+  id: string
+  full_name: string
+  email: string
+  phone?: string
+  kyc_status: 'verified' | 'pending' | 'rejected' | 'not_submitted'
+  is_active: boolean
+  balance: number
+  credit_limit: number
+  created_at: string
+  last_login?: string
+  game_requests?: number
+  approved_requests?: number
+}
 
-export default function PlayersPage() {
+
+function PlayersPageContent() {
+  const { showToast } = useToast()
+  const [players, setPlayers] = useState<Player[]>([])
+  const [loading, setLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [kycFilter, setKycFilter] = useState<string>('all')
+
+  useEffect(() => {
+    fetchPlayers()
+  }, [])
+
+  const fetchPlayers = async () => {
+    setLoading(true)
+    try {
+      const users = await dashboardApi.listUsers({ role: 'PLAYER' })
+      
+      // Fetch accounts for each player to get balance and credit limit
+      const playersWithAccounts = await Promise.all(
+        users.map(async (user: any) => {
+          let balance = 0
+          let creditLimit = 0
+          
+          try {
+            const accounts = await dashboardApi.getPlayerAccounts(user.id)
+            const walletAccount = accounts.find(acc => acc.type === 'REAL')
+            const creditAccount = accounts.find(acc => acc.type === 'CREDIT')
+            
+            balance = walletAccount ? Number(walletAccount.balanceCents) / 100 : 0
+            creditLimit = creditAccount ? Number(creditAccount.balanceCents) / 100 : 0
+          } catch (error) {
+            console.warn(`Failed to fetch accounts for player ${user.id}:`, error)
+          }
+
+          // Determine KYC status
+          const kycStatus = user.kycStatus || 
+            (user.roles?.includes('PLAYER_VERIFIED') ? 'verified' : 'not_submitted')
+
+          return {
+            id: user.id,
+            full_name: `${user.profile?.firstName || ''} ${user.profile?.lastName || ''}`.trim() || user.email,
+            email: user.email,
+            phone: user.phone,
+            kyc_status: kycStatus,
+            is_active: user.isActive !== false,
+            balance,
+            credit_limit: creditLimit,
+            created_at: user.createdAt || new Date().toISOString(),
+            last_login: user.lastLogin,
+            game_requests: 0, // TODO: Get from API
+            approved_requests: 0 // TODO: Get from API
+          } as Player
+        })
+      )
+      
+      setPlayers(playersWithAccounts)
+    } catch (error: any) {
+      console.error('Failed to fetch players:', error)
+      setPlayers([])
+      if (!error.is404) {
+        showToast('error', 'Failed to fetch players')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const filteredPlayers = players.filter((player) => {
+    // Search filter
+    const matchesSearch = searchQuery === '' || 
+      player.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      player.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (player.phone && player.phone.includes(searchQuery))
+
+    // Status filter
+    const matchesStatus = statusFilter === 'all' || 
+      (statusFilter === 'active' && player.is_active) ||
+      (statusFilter === 'inactive' && !player.is_active)
+
+    // KYC filter
+    const matchesKyc = kycFilter === 'all' || 
+      kycFilter === player.kyc_status
+
+    return matchesSearch && matchesStatus && matchesKyc
+  })
+
+  const getInitials = (name: string): string => {
+    const parts = name.trim().split(/\s+/)
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+    }
+    return name.substring(0, 2).toUpperCase()
+  }
+
+  const formatDate = (dateString: string): string => {
+    try {
+      const date = new Date(dateString)
+      return date.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+    } catch {
+      return dateString
+    }
+  }
+
+  const handleViewProfile = (playerId: string) => {
+    // TODO: Navigate to player profile page
+    showToast('info', `Viewing profile for player ${playerId}`)
+  }
+
+  const handleDownloadKYC = async (playerId: string) => {
+    try {
+      // TODO: Implement KYC document download
+      showToast('info', `Downloading KYC documents for player ${playerId}`)
+    } catch (error: any) {
+      showToast('error', error.message || 'Failed to download KYC documents')
+    }
+  }
+
+  const handleExport = () => {
+    // TODO: Implement export functionality
+    showToast('info', 'Exporting player data...')
+  }
+
   return (
-    <div className="w-full max-w-none overflow-x-hidden min-h-screen">
-      <header className="bg-gray-800 border-b border-gray-700 px-6 py-4">
+    <div className="w-full max-w-none overflow-x-hidden min-h-screen" style={{ backgroundColor: '#0B0F12' }}>
+      {/* Header */}
+      <header className="px-6 py-4 border-b" style={{ backgroundColor: '#13161B', borderColor: '#2A2A2A' }}>
         <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-blue-400">Players</h1>
-            <p className="text-gray-400 text-sm mt-1">Manage all players and their information</p>
+          <div className="flex items-center space-x-3">
+            <Users className="w-6 h-6" style={{ color: '#D4AA5A' }} />
+            <h1 className="text-2xl font-bold" style={{ color: '#F8FAFC' }}>Players Management</h1>
           </div>
-          <div className="flex items-center space-x-2">
-            <Button variant="outline" className="bg-gray-700 border-gray-600 text-gray-200 hover:bg-gray-600">
+          <div className="flex items-center space-x-4">
+            <Button
+              onClick={handleExport}
+              style={{
+                backgroundColor: '#3B82F6',
+                color: '#F8FAFC'
+              }}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            <span className="text-sm" style={{ color: '#94A3B8' }}>
+              {filteredPlayers.length} players
+            </span>
           </div>
         </div>
       </header>
 
       <main className="p-6">
-        <Card className="bg-gray-800 border-gray-700 mb-6">
-          <CardContent className="p-4">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+        {/* Search and Filters */}
+        <div className="flex items-center space-x-3 mb-6">
+          <div className="flex-1 relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4" style={{ color: '#94A3B8' }} />
                   <Input
-                    placeholder="Search by name, email, or phone..."
-                    className="pl-10 bg-gray-700 border-gray-600 text-gray-200"
+              placeholder="Search players by name, email, or phone..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+              style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}
                   />
                 </div>
-              </div>
-              <Button variant="outline" className="bg-gray-700 border-gray-600 text-gray-200 hover:bg-gray-600">
-                <Filter className="w-4 h-4 mr-2" />
-                Filter
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-40" style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}>
+              <SelectValue placeholder="All Status" />
+            </SelectTrigger>
+            <SelectContent style={{ backgroundColor: '#13161B', borderColor: '#2A2A2A' }}>
+              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="inactive">Inactive</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={kycFilter} onValueChange={setKycFilter}>
+            <SelectTrigger className="w-40" style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}>
+              <SelectValue placeholder="All KYC" />
+            </SelectTrigger>
+            <SelectContent style={{ backgroundColor: '#13161B', borderColor: '#2A2A2A' }}>
+              <SelectItem value="all">All KYC</SelectItem>
+              <SelectItem value="verified">Verified</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="rejected">Rejected</SelectItem>
+              <SelectItem value="not_submitted">Not Submitted</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-          <Card className="bg-gradient-to-br from-blue-600 to-blue-700 border-0">
-            <CardContent className="p-6 text-white">
-              <div className="flex items-center justify-between">
+        {/* Player List */}
+        {loading ? (
+          <div className="text-center py-8" style={{ color: '#94A3B8' }}>
+            <p>Loading players...</p>
+          </div>
+        ) : filteredPlayers.length === 0 ? (
+          <div className="text-center py-8" style={{ color: '#94A3B8' }}>
+            <p>No players found matching the current filters.</p>
+              </div>
+        ) : (
+          <div className="space-y-4">
+            {filteredPlayers.map((player) => (
+              <Card key={player.id} style={{ backgroundColor: '#13161B', borderColor: '#2A2A2A', borderWidth: '2px' }}>
+                <CardContent className="p-6">
+                  <div className="flex items-start space-x-4">
+                    {/* Avatar */}
+                    <div 
+                      className="w-16 h-16 rounded-full flex items-center justify-center flex-shrink-0 text-lg font-bold"
+                      style={{ backgroundColor: '#3B82F6', color: '#F8FAFC' }}
+                    >
+                      {getInitials(player.full_name)}
+            </div>
+
+                    {/* Player Info */}
+                    <div className="flex-1">
+                      <div className="flex items-start justify-between mb-4">
                 <div>
-                  <p className="text-sm opacity-90">Total Players</p>
-                  <p className="text-3xl font-bold">{mockPlayers.length}</p>
+                          <h3 className="text-lg font-semibold mb-2" style={{ color: '#F8FAFC' }}>
+                            {player.full_name}
+                          </h3>
+                          <div className="flex items-center space-x-2 mb-2">
+                            <span 
+                              className="px-2 py-1 rounded text-xs font-medium"
+                              style={{ backgroundColor: '#10B981', color: '#F8FAFC' }}
+                            >
+                              Active
+                            </span>
+                            {player.kyc_status === 'verified' && (
+                              <span 
+                                className="px-2 py-1 rounded text-xs font-medium"
+                                style={{ backgroundColor: '#10B981', color: '#F8FAFC' }}
+                              >
+                                Verified
+                              </span>
+                            )}
+                          </div>
+                          <div className="space-y-1 text-sm" style={{ color: '#94A3B8' }}>
+                            <div className="flex items-center space-x-2">
+                              <Mail className="w-4 h-4" />
+                              <span>{player.email}</span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <Calendar className="w-4 h-4" />
+                              <span>Joined: {formatDate(player.created_at)}</span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <TrendingUp className="w-4 h-4" />
+                              <span>Last Active: {player.last_login ? formatDate(player.last_login) : 'Never'}</span>
+                            </div>
+                          </div>
                 </div>
-                <Users className="w-8 h-8 opacity-80" />
+              </div>
+
+                      {/* Stats Cards */}
+                      <div className="grid grid-cols-3 gap-3 mb-4">
+                        <Card style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A' }}>
+                          <CardContent className="p-3">
+                            <div className="flex items-center space-x-2">
+                              <Wallet className="w-4 h-4" style={{ color: '#D4AA5A' }} />
+                <div>
+                                <p className="text-xs" style={{ color: '#94A3B8' }}>Balance</p>
+                                <p className="text-sm font-semibold" style={{ color: '#F8FAFC' }}>
+                                  ₹{player.balance.toLocaleString('en-IN')}
+                                </p>
+                </div>
               </div>
             </CardContent>
           </Card>
-          <Card className="bg-gradient-to-br from-green-600 to-green-700 border-0">
-            <CardContent className="p-6 text-white">
-              <div className="flex items-center justify-between">
+                        <Card style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A' }}>
+                          <CardContent className="p-3">
+                            <div className="flex items-center space-x-2">
+                              <Shield className="w-4 h-4" style={{ color: '#D4AA5A' }} />
                 <div>
-                  <p className="text-sm opacity-90">Active Players</p>
-                  <p className="text-3xl font-bold">{mockPlayers.filter(p => p.is_active).length}</p>
+                                <p className="text-xs" style={{ color: '#94A3B8' }}>Credit Limit</p>
+                                <p className="text-sm font-semibold" style={{ color: '#F8FAFC' }}>
+                                  ₹{player.credit_limit.toLocaleString('en-IN')}
+                                </p>
                 </div>
-                <Shield className="w-8 h-8 opacity-80" />
               </div>
             </CardContent>
           </Card>
-          <Card className="bg-gradient-to-br from-yellow-600 to-yellow-700 border-0">
-            <CardContent className="p-6 text-white">
-              <div className="flex items-center justify-between">
+                        <Card style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A' }}>
+                          <CardContent className="p-3">
+                            <div className="flex items-center space-x-2">
+                              <BarChart3 className="w-4 h-4" style={{ color: '#D4AA5A' }} />
                 <div>
-                  <p className="text-sm opacity-90">Pending KYC</p>
-                  <p className="text-3xl font-bold">{mockPlayers.filter(p => p.kyc_status === 'pending').length}</p>
+                                <p className="text-xs" style={{ color: '#94A3B8' }}>Game Requests</p>
+                                <p className="text-sm font-semibold" style={{ color: '#F8FAFC' }}>
+                                  {player.game_requests || 0} ({player.approved_requests || 0} approved)
+                                </p>
                 </div>
-                <FileCheck className="w-8 h-8 opacity-80" />
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-gradient-to-br from-purple-600 to-purple-700 border-0">
-            <CardContent className="p-6 text-white">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm opacity-90">Verified Players</p>
-                  <p className="text-3xl font-bold">{mockPlayers.filter(p => p.kyc_status === 'verified').length}</p>
-                </div>
-                <Shield className="w-8 h-8 opacity-80" />
               </div>
             </CardContent>
           </Card>
         </div>
 
-        <Card className="bg-gray-800 border-gray-700">
-          <CardHeader>
-            <CardTitle className="flex items-center text-white">
-              <Users className="w-5 h-5 mr-2" />
-              All Players
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <TableComponent>
-              <TableHeader>
-                <TableRow className="border-gray-700">
-                  <TableHead className="text-gray-400">Name</TableHead>
-                  <TableHead className="text-gray-400">Email</TableHead>
-                  <TableHead className="text-gray-400">Phone</TableHead>
-                  <TableHead className="text-gray-400">KYC Status</TableHead>
-                  <TableHead className="text-gray-400">Balance</TableHead>
-                  <TableHead className="text-gray-400">Status</TableHead>
-                  <TableHead className="text-gray-400">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {mockPlayers.map((player) => (
-                  <TableRow key={player.id} className="border-gray-700">
-                    <TableCell className="font-medium">{player.full_name}</TableCell>
-                    <TableCell>{player.email}</TableCell>
-                    <TableCell>{player.phone}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          player.kyc_status === 'verified'
-                            ? 'default'
-                            : player.kyc_status === 'pending'
-                            ? 'secondary'
-                            : 'destructive'
-                        }
-                        className={
-                          player.kyc_status === 'verified'
-                            ? 'bg-green-600'
-                            : player.kyc_status === 'pending'
-                            ? 'bg-yellow-600'
-                            : 'bg-red-600'
-                        }
-                      >
-                        {player.kyc_status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>₹{player.balance.toLocaleString()}</TableCell>
-                    <TableCell>
-                      <Badge className={player.is_active ? 'bg-green-600' : 'bg-red-600'}>
-                        {player.is_active ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="icon" className="text-blue-400 hover:text-blue-300">
-                        <Eye className="w-4 h-4" />
+                      {/* Action Buttons */}
+                      <div className="flex items-center space-x-2">
+                        <Button
+                          onClick={() => handleViewProfile(player.id)}
+                          style={{
+                            backgroundColor: '#3B82F6',
+                            color: '#F8FAFC'
+                          }}
+                        >
+                          <Eye className="w-4 h-4 mr-2" />
+                          View Profile
+                        </Button>
+                        <Button
+                          onClick={() => handleDownloadKYC(player.id)}
+                          variant="outline"
+                          style={{
+                            borderColor: '#2A2A2A',
+                            backgroundColor: '#0B0F12',
+                            color: '#F8FAFC'
+                          }}
+                        >
+                          <Download className="w-4 h-4 mr-2" />
+                          Download KYC
                       </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </TableComponent>
+                      </div>
+                    </div>
+                  </div>
           </CardContent>
         </Card>
+            ))}
+          </div>
+        )}
       </main>
     </div>
   )
 }
 
+export default function PlayersPage() {
+  return (
+    <ToastProvider>
+      <PlayersPageContent />
+    </ToastProvider>
+  )
+}

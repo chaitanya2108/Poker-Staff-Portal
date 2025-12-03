@@ -1,95 +1,367 @@
 "use client"
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Table as TableComponent, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Users, UserPlus, Edit, X } from "lucide-react"
+import { useState, useEffect } from "react"
+import { UserPlus } from "lucide-react"
+import { StaffManagementHeader, StaffTable, type StaffMember } from "@/components/staff"
+import { dashboardApi } from "@/lib/api"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { ToastProvider, useToast } from "@/components/ui/toast"
+import { 
+  FormDialog, 
+  DeleteConfirmDialog, 
+  LoadingSpinner,
+  FormField,
+  FormSelect
+} from "@/components/common"
 
-const mockStaff = [
+// Mock data for when API is not available
+const mockStaff: StaffMember[] = [
   { id: '1', full_name: 'Admin User', email: 'admin@pokerroom.com', role: 'admin', is_active: true, last_login_at: new Date().toISOString() },
   { id: '2', full_name: 'Manager User', email: 'manager@pokerroom.com', role: 'manager', is_active: true, last_login_at: new Date(Date.now() - 3600000).toISOString() },
   { id: '3', full_name: 'Cashier User', email: 'cashier@pokerroom.com', role: 'cashier', is_active: true, last_login_at: new Date(Date.now() - 7200000).toISOString() },
 ]
 
-export default function StaffPage() {
+function StaffPageContent() {
+  const { showToast } = useToast()
+  const [staff, setStaff] = useState<StaffMember[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showAddDialog, setShowAddDialog] = useState(false)
+  const [showEditDialog, setShowEditDialog] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null)
+  const [formData, setFormData] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    role: 'cashier',
+    password: '',
+    isActive: true
+  })
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    fetchStaff()
+  }, [])
+
+  const fetchStaff = async () => {
+    setLoading(true)
+    try {
+      const users = await dashboardApi.listUsers({ active: true })
+      // Filter to only staff roles (exclude SUPER_ADMIN and PLAYER)
+      const staffRoles = ['ADMIN', 'MANAGER', 'CASHIER', 'GRE', 'HR', 'FNB']
+      const staffUsers = users.filter((user: any) => {
+        const userRoles = user.roles || (user.role ? [user.role] : [])
+        return userRoles.some((role: string) => staffRoles.includes(role))
+      })
+      
+      // Map API response to StaffMember format
+      const mappedStaff: StaffMember[] = staffUsers.map((user: any) => {
+        // Get the first role from roles array, or fallback to role string
+        const userRoles = user.roles || (user.role ? [user.role] : [])
+        const primaryRole = userRoles[0] || user.role || 'UNKNOWN'
+        
+        return {
+          id: user.id,
+          full_name: `${user.profile?.firstName || ''} ${user.profile?.lastName || ''}`.trim() || user.email,
+          email: user.email,
+          phone: user.phone,
+          role: primaryRole.toLowerCase(),
+          roles: userRoles,
+          is_active: user.isActive !== false,
+          last_login_at: user.lastLogin || user.lastLoginAt || user.last_login_at,
+          createdAt: user.createdAt || user.created_at
+        }
+      })
+      setStaff(mappedStaff)
+    } catch (error: any) {
+      console.error('Failed to fetch staff:', error)
+      // Use mock data on error
+      setStaff(mockStaff)
+      if (!error.is404) {
+        showToast('error', 'Failed to fetch staff. Using mock data.')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleAddStaff = () => {
+    setFormData({
+      fullName: '',
+      email: '',
+      phone: '',
+      role: 'cashier',
+      password: '',
+      isActive: true
+    })
+    setShowAddDialog(true)
+  }
+
+  const handleEdit = (member: StaffMember) => {
+    setSelectedStaff(member)
+    setFormData({
+      fullName: member.full_name || member.fullName || '',
+      email: member.email,
+      phone: member.phone || '',
+      role: (member.role || 'cashier').toLowerCase(),
+      password: '',
+      isActive: member.is_active !== false
+    })
+    setShowEditDialog(true)
+  }
+
+  const handleDelete = (member: StaffMember) => {
+    setSelectedStaff(member)
+    setShowDeleteDialog(true)
+  }
+
+  const handleSubmit = async (isEdit: boolean) => {
+    if (!formData.fullName || !formData.email || (!isEdit && !formData.password)) {
+      showToast('error', 'Please fill in all required fields')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      if (isEdit && selectedStaff) {
+        // Update staff
+        await dashboardApi.updateUser(selectedStaff.id, {
+          fullName: formData.fullName,
+          email: formData.email,
+          phone: formData.phone || undefined,
+          role: formData.role.toUpperCase(),
+          isActive: formData.isActive
+        })
+        // Update password if provided
+        if (formData.password) {
+          await dashboardApi.resetUserPassword(selectedStaff.id, formData.password)
+        }
+        showToast('success', 'Staff member updated successfully')
+        setShowEditDialog(false)
+      } else {
+        // Create staff
+        await dashboardApi.createUser({
+          email: formData.email,
+          password: formData.password,
+          fullName: formData.fullName,
+          phone: formData.phone || undefined,
+          role: formData.role.toUpperCase() as any,
+          isActive: formData.isActive
+        })
+        showToast('success', 'Staff member created successfully')
+        setShowAddDialog(false)
+      }
+      fetchStaff()
+      setFormData({
+        fullName: '',
+        email: '',
+        phone: '',
+        role: 'cashier',
+        password: '',
+        isActive: true
+      })
+    } catch (error: any) {
+      console.error('Failed to save staff:', error)
+      showToast('error', error.message || 'Failed to save staff member')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!selectedStaff) return
+
+    setSubmitting(true)
+    try {
+      await dashboardApi.deleteUser(selectedStaff.id)
+      showToast('success', 'Staff member deleted successfully')
+      setShowDeleteDialog(false)
+      fetchStaff()
+    } catch (error: any) {
+      console.error('Failed to delete staff:', error)
+      showToast('error', error.message || 'Failed to delete staff member')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   return (
     <div className="w-full max-w-none overflow-x-hidden min-h-screen">
-      <header className="bg-gray-800 border-b border-gray-700 px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-blue-400">Staff Management</h1>
-            <p className="text-gray-400 text-sm mt-1">Manage staff members and their roles</p>
-          </div>
-          <Button className="bg-blue-600 hover:bg-blue-700 text-white">
-            <UserPlus className="w-4 h-4 mr-2" />
-            Add Staff Member
-          </Button>
-        </div>
-      </header>
+      <StaffManagementHeader
+        title="Staff Management"
+        description="Manage staff members and their roles"
+        actionButton={{
+          label: 'Add Staff Member',
+          icon: UserPlus,
+          onClick: handleAddStaff
+        }}
+      />
 
       <main className="p-6">
-        <Card className="bg-gray-800 border-gray-700">
-          <CardHeader>
-            <CardTitle className="flex items-center text-white">
-              <Users className="w-5 h-5 mr-2" />
-              Staff Members
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <TableComponent>
-              <TableHeader>
-                <TableRow className="border-gray-700">
-                  <TableHead className="text-gray-400">Name</TableHead>
-                  <TableHead className="text-gray-400">Email</TableHead>
-                  <TableHead className="text-gray-400">Role</TableHead>
-                  <TableHead className="text-gray-400">Status</TableHead>
-                  <TableHead className="text-gray-400">Last Login</TableHead>
-                  <TableHead className="text-gray-400">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {mockStaff.map((staff) => (
-                  <TableRow key={staff.id} className="border-gray-700">
-                    <TableCell className="font-medium">{staff.full_name}</TableCell>
-                    <TableCell>{staff.email}</TableCell>
-                    <TableCell>
-                      <span className={`px-2 py-1 rounded-full text-xs ${
-                        staff.role === 'admin' 
-                          ? 'bg-blue-600 text-white' 
-                          : staff.role === 'manager'
-                          ? 'bg-green-600 text-white'
-                          : 'bg-purple-600 text-white'
-                      }`}>
-                        {staff.role.replace('_', ' ')}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <span className={`px-2 py-1 rounded-full text-xs ${
-                        staff.is_active ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
-                      }`}>
-                        {staff.is_active ? 'Active' : 'Inactive'}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-gray-400">
-                      {staff.last_login_at ? new Date(staff.last_login_at).toLocaleString() : 'Never'}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center space-x-2">
-                        <Button variant="ghost" size="icon" className="text-blue-400 hover:text-blue-300">
-                          <Edit className="w-4 h-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="text-red-400 hover:text-red-300">
-                          <X className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </TableComponent>
-          </CardContent>
-        </Card>
+        {loading ? (
+          <LoadingSpinner size="md" className="py-12" />
+        ) : (
+          <StaffTable
+            staff={staff}
+            showLastLogin={true}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+          />
+        )}
       </main>
+
+      {/* Add Staff Dialog */}
+      <FormDialog
+        open={showAddDialog}
+        onOpenChange={setShowAddDialog}
+        title="Add New Staff Member"
+        description="Create a new staff member with role-based access to the system."
+        onSubmit={() => handleSubmit(false)}
+        submitLabel="Create Staff Member"
+        submitVariant="yellow"
+        isLoading={submitting}
+      >
+        <FormField label="Full Name" required>
+          <Input
+            placeholder="Enter full name"
+            value={formData.fullName}
+            onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+            style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}
+          />
+        </FormField>
+        <FormField label="Email" required>
+          <Input
+            type="email"
+            placeholder="Enter email address"
+            value={formData.email}
+            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}
+          />
+        </FormField>
+        <FormField label="Phone Number">
+          <Input
+            placeholder="Enter phone number"
+            value={formData.phone}
+            onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+            style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}
+          />
+        </FormField>
+        <FormField label="Role" required>
+          <FormSelect
+            value={formData.role}
+            onChange={(value) => setFormData({ ...formData, role: value })}
+            options={[
+              { value: 'admin', label: 'Admin' },
+              { value: 'manager', label: 'Manager' },
+              { value: 'cashier', label: 'Cashier' },
+              { value: 'gre', label: 'GRE' },
+              { value: 'hr', label: 'HR' },
+              { value: 'fnb', label: 'FNB' }
+            ]}
+          />
+        </FormField>
+        <FormField label="Password" required>
+          <Input
+            type="password"
+            placeholder="Enter password"
+            value={formData.password}
+            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+            style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}
+          />
+        </FormField>
+      </FormDialog>
+
+      {/* Edit Staff Dialog */}
+      <FormDialog
+        open={showEditDialog}
+        onOpenChange={setShowEditDialog}
+        title="Edit Staff Member"
+        description="Update staff member information and role."
+        onSubmit={() => handleSubmit(true)}
+        submitLabel="Update Staff Member"
+        submitVariant="yellow"
+        isLoading={submitting}
+      >
+        <FormField label="Full Name" required>
+          <Input
+            placeholder="Enter full name"
+            value={formData.fullName}
+            onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+            style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}
+          />
+        </FormField>
+        <FormField label="Email" required>
+          <Input
+            type="email"
+            placeholder="Enter email address"
+            value={formData.email}
+            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+            style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}
+          />
+        </FormField>
+        <FormField label="Phone Number">
+          <Input
+            placeholder="Enter phone number"
+            value={formData.phone}
+            onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+            style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}
+          />
+        </FormField>
+        <FormField label="Role" required>
+          <FormSelect
+            value={formData.role}
+            onChange={(value) => setFormData({ ...formData, role: value })}
+            options={[
+              { value: 'admin', label: 'Admin' },
+              { value: 'manager', label: 'Manager' },
+              { value: 'cashier', label: 'Cashier' },
+              { value: 'gre', label: 'GRE' },
+              { value: 'hr', label: 'HR' },
+              { value: 'fnb', label: 'FNB' }
+            ]}
+          />
+        </FormField>
+        <FormField label="New Password (Optional)">
+          <Input
+            type="password"
+            placeholder="Leave blank to keep current password"
+            value={formData.password}
+            onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+            style={{ backgroundColor: '#0B0F12', borderColor: '#2A2A2A', color: '#F8FAFC' }}
+          />
+        </FormField>
+        <div className="flex items-center space-x-2">
+          <input
+            type="checkbox"
+            id="edit-isActive"
+            checked={formData.isActive}
+            onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+            className="w-4 h-4 rounded"
+            style={{ accentColor: '#D4AA5A' }}
+          />
+          <Label htmlFor="edit-isActive" style={{ color: '#F8FAFC' }}>Active</Label>
+        </div>
+      </FormDialog>
+
+      {/* Delete Confirmation Dialog */}
+      <DeleteConfirmDialog
+        open={showDeleteDialog}
+        onOpenChange={setShowDeleteDialog}
+        title="Delete Staff Member"
+        description="Are you sure you want to delete"
+        itemName={selectedStaff?.full_name || selectedStaff?.fullName || selectedStaff?.email}
+        onConfirm={handleDeleteConfirm}
+        isLoading={submitting}
+      />
     </div>
+  )
+}
+
+export default function StaffPage() {
+  return (
+    <ToastProvider>
+      <StaffPageContent />
+    </ToastProvider>
   )
 }
